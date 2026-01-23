@@ -7,7 +7,20 @@ A production-ready violence detection system powered by deep learning that monit
 ![FastAPI](https://img.shields.io/badge/FastAPI-Latest-009688)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-## 🌟 Key Features
+## � Live Demo
+
+**Watch the system in action!** Check out this demo video showing real-time violence detection:
+
+📹 **[Watch Demo Video](https://screenrec.com/share/82Wa4ZTLg6)** *(Skip to 1:01 - 1:50 for the main demonstration)*
+
+The demo showcases:
+- Real-time RTSP stream monitoring
+- Violence detection with live scoring
+- WhatsApp alert integration
+- Event recording system
+- React dashboard with real-time charts
+
+## �🌟 Key Features
 
 ### 🎯 Core Capabilities
 - **Real-time Violence Detection** - MoViNet A0 deep learning model analyzes video frames with 95%+ accuracy
