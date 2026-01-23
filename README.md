@@ -11,7 +11,7 @@ A production-ready violence detection system powered by deep learning that monit
 
 **Watch the system in action!** Check out this demo video showing real-time violence detection:
 
-📹 **[Watch Demo Video](https://screenrec.com/share/82Wa4ZTLg6)** *(Skip to 1:01 - 1:50 for the main demonstration)*
+📹 **[Watch Demo Video](https://screenrec.com/share/82Wa4ZTLg6)** 
 
 The demo showcases:
 - Real-time RTSP stream monitoring
