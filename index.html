@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Violence Detection Demo</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+
+<style>
+html,body{
+  margin:0;
+  height:100%;
+  background:#111;
+  font-family:system-ui, sans-serif;
+  overflow:hidden;
+}
+
+#panel{
+  height:100vh;
+  width:92vw;
+  margin:auto;
+  display:grid;
+  grid-template-rows: 56vh 26vh auto 22px;
+  gap:6px;
+}
+
+.box{
+  border:1px solid #444;
+  border-radius:6px;
+  background:black;
+  overflow:hidden;
+}
+
+video{
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  background:black;
+}
+
+canvas{
+  width:100% !important;
+  height:100% !important;
+  background:black;
+}
+
+#controls{
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:12px;
+}
+
+input[type=file]{
+  padding:6px 10px;
+  background:#222;
+  color:white;
+  border:1px solid #555;
+  border-radius:4px;
+}
+
+button{
+  padding:8px 18px;
+  border:none;
+  border-radius:4px;
+  background:#2563eb;
+  color:white;
+  font-weight:600;
+  cursor:pointer;
+}
+
+button:hover{ background:#1d4ed8; }
+button:disabled{
+  background:#555;
+  cursor:not-allowed;
+}
+
+.tab-buttons{
+  display:flex;
+  gap:8px;
+  margin-bottom:12px;
+}
+
+.tab-btn{
+  padding:8px 18px;
+  background:#333;
+  border:1px solid #555;
+}
+
+.tab-btn.active{
+  background:#2563eb;
+  border-color:#2563eb;
+}
+
+.tab-content{
+  display:none;
+}
+
+.tab-content.active{
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:12px;
+}
+
+input[type=text]{
+  padding:6px 10px;
+  background:#222;
+  color:white;
+  border:1px solid #555;
+  border-radius:4px;
+  width:400px;
+}
+
+.status-indicator{
+  width:10px;
+  height:10px;
+  border-radius:50%;
+  background:#555;
+  display:inline-block;
+}
+
+.status-indicator.connected{
+  background:#22c55e;
+  animation:pulse 2s ease-in-out infinite;
+}
+
+.status-indicator.error{
+  background:#ef4444;
+}
+
+@keyframes pulse{
+  0%, 100%{ opacity:1; }
+  50%{ opacity:0.5; }
+}
+
+#status{
+  color:#aaa;
+  font-size:13px;
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+
+.spinner{
+  width:14px;
+  height:14px;
+  border:2px solid #555;
+  border-top:2px solid white;
+  border-radius:50%;
+  animation:spin 1s linear infinite;
+}
+
+@keyframes spin{ to{ transform:rotate(360deg); } }
+
+footer{
+  text-align:center;
+  font-size:12px;
+  color:#777;
+}
+footer a{
+  color:#4da3ff;
+  text-decoration:none;
+}
+</style>
+</head>
+
+<body>
+
+<div id="panel">
+
+  <div class="box">
+    <video id="video" controls></video>
+    <canvas id="stream-canvas" style="display:none; width:100%; height:100%; background:black;"></canvas>
+  </div>
+
+  <div class="box">
+    <canvas id="chart"></canvas>
+  </div>
+
+  <div class="box" id="controls">
+    <div class="tab-buttons">
+      <button class="tab-btn active" onclick="switchTab('upload')">Video Upload</button>
+      <button class="tab-btn" onclick="switchTab('stream')">Live Stream (RTSP)</button>
+    </div>
+    
+    <div id="upload-tab" class="tab-content active">
+      <input id="file" type="file" accept=".mp4,.avi,.mov,.mkv,.webm,.flv">
+      <button onclick="process()">Process</button>
+    </div>
+    
+    <div id="stream-tab" class="tab-content">
+      <input id="rtsp-url" type="text" placeholder="rtsp://username:password@ip:port/path" value="rtsp://Fahad:MrFahad123$@192.168.0.114:80/cam/realmonitor?channel=1&subtype=0">
+      <button id="stream-btn" onclick="toggleStream()">Start Stream</button>
+    </div>
+    
+    <div id="status">
+      <span class="status-indicator" id="status-indicator"></span>
+      <span id="status-text"></span>
+    </div>
+  </div>
+
+  <footer>
+    All rights reserved © 2025 — Roger Figueroa Quintero · 
+    <a href="https://www.linkedin.com/in/roger-figueroa-quintero" target="_blank">
+      LinkedIn
+    </a>
+  </footer>
+
+</div>
+
+<script>
+let scores=[], chart, cursor=0, raf;
+let draggingCursor=false;
+let socket;
+let isStreaming = false;
+let streamScores = [];
+let maxStreamPoints = 300; // Keep last 5 minutes at 1 update/sec
+
+const video=document.getElementById("video");
+const streamCanvas=document.getElementById("stream-canvas");
+const streamCtx=streamCanvas.getContext("2d");
+const chartCtx=document.getElementById("chart").getContext("2d");
+const statusText=document.getElementById("status-text");
+const statusIndicator=document.getElementById("status-indicator");
+
+const cursorPlugin={
+  id:"cursor",
+  afterDraw(c){
+    const x=c.scales.x.getPixelForValue(cursor);
+    const ctx=c.ctx;
+    ctx.save();
+    ctx.strokeStyle="red";
+    ctx.lineWidth=6;
+    ctx.beginPath();
+    ctx.moveTo(x,c.scales.y.top);
+    ctx.lineTo(x,c.scales.y.bottom);
+    ctx.stroke();
+    ctx.restore();
+  }
+};
+
+function makeChart(){
+  chart=new Chart(chartCtx,{
+    type:"line",
+    data:{
+      labels:scores.map((_,i)=>i),
+      datasets:[{
+        data:scores,
+        borderColor:"#1e90ff",
+        borderWidth:4.5,
+        pointRadius:0,
+        tension:.25
+      }]
+    },
+    options:{
+      animation:false,
+      responsive:true,
+      maintainAspectRatio:false,
+      scales:{
+        y:{
+           min:0,
+           max:1.1,
+           grid:{color:"#333"},
+           ticks:{
+                color:"#ccc",
+                callback:v=>v.toFixed(1)
+                },
+                 afterBuildTicks: function(axis) {
+                      axis.ticks = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0].map(v => ({value: v}));
+                      }
+               },
+        x:{grid:{color:"#333"},
+           ticks:{
+             color:"#ccc",
+             callback:v=>{
+               const m=Math.floor(v/60), s=Math.floor(v%60);
+               return `${m}:${s.toString().padStart(2,"0")}`;
+             }
+           }}
+      },
+      plugins:{legend:{display:false}}
+    },
+    plugins:[cursorPlugin]
+  });
+
+  const canvas=chart.canvas;
+
+  canvas.addEventListener("mousedown",e=>{
+    const x=e.offsetX;
+    const cx=chart.scales.x.getPixelForValue(cursor);
+    if(Math.abs(x-cx)<6){
+      draggingCursor=true;
+      canvas.style.cursor="ew-resize";
+    }
+  });
+
+  window.addEventListener("mouseup",()=>{
+    draggingCursor=false;
+    chart.canvas.style.cursor="default";
+  });
+
+  canvas.addEventListener("mousemove",e=>{
+    const x=e.offsetX;
+    const cx=chart.scales.x.getPixelForValue(cursor);
+    chart.canvas.style.cursor=Math.abs(x-cx)<6?"ew-resize":"default";
+
+    if(draggingCursor){
+      const t=chart.scales.x.getValueForPixel(x);
+      cursor=Math.max(0,Math.min(scores.length-1,t));
+      video.currentTime=cursor;
+      chart.update("none");
+    }
+  });
+}
+
+function sync(){
+  if(!draggingCursor){
+    cursor=video.currentTime;
+    chart.update("none");
+  }
+  raf=requestAnimationFrame(sync);
+}
+
+video.onplay=()=>raf=requestAnimationFrame(sync);
+video.onpause=()=>cancelAnimationFrame(raf);
+video.onseeked=()=>chart.update("none");
+
+// Initialize Socket.IO
+function initSocket(){
+  socket = io();
+  
+  socket.on('connect', ()=>{
+    console.log('Connected to server');
+    updateStatus('Ready', 'connected');
+  });
+  
+  socket.on('disconnect', ()=>{
+    console.log('Disconnected from server');
+    updateStatus('Disconnected', 'error');
+    isStreaming = false;
+    document.getElementById('stream-btn').textContent = 'Start Stream';
+  });
+  
+  socket.on('frame', (data)=>{
+    // Receive and display frame
+    const img = new Image();
+    img.onload = function(){
+      streamCanvas.width = img.width;
+      streamCanvas.height = img.height;
+      streamCtx.drawImage(img, 0, 0);
+    };
+    img.src = 'data:image/jpeg;base64,' + data.image;
+  });
+  
+  socket.on('stream_status', (data)=>{
+    console.log('Stream status:', data.status);
+    if(data.status === 'connected'){
+      updateStatus('Stream connected', 'connected');
+      isStreaming = true;
+      document.getElementById('stream-btn').textContent = 'Stop Stream';
+    } else if(data.status === 'disconnected'){
+      updateStatus('Stream disconnected', '');
+      isStreaming = false;
+      document.getElementById('stream-btn').textContent = 'Start Stream';
+    }
+  });
+  
+  socket.on('stream_update', (data)=>{
+    // Add new score to stream
+    streamScores.push(data.score);
+    
+    // Keep only last maxStreamPoints
+    if(streamScores.length > maxStreamPoints){
+      streamScores.shift();
+    }
+    
+    // Update chart with live data
+    scores = streamScores;
+    if(chart){
+      chart.data.labels = scores.map((_,i)=>i);
+      chart.data.datasets[0].data = scores;
+      chart.update('none');
+    }
+    
+    updateStatus(`Live - Score: ${data.score.toFixed(3)}`, 'connected');
+  });
+  
+  socket.on('stream_error', (data)=>{
+    console.error('Stream error:', data.error);
+    updateStatus('Error: ' + data.error, 'error');
+    isStreaming = false;
+    document.getElementById('stream-btn').textContent = 'Start Stream';
+  });
+}
+
+function updateStatus(text, status=''){
+  statusText.textContent = text;
+  statusIndicator.className = 'status-indicator ' + status;
+}
+
+function switchTab(tab){
+  // Update tab buttons
+  document.querySelectorAll('.tab-btn').forEach(btn=>{
+    btn.classList.remove('active');
+  });
+  event.target.classList.add('active');
+  
+  // Update tab content
+  document.querySelectorAll('.tab-content').forEach(content=>{
+    content.classList.remove('active');
+  });
+  document.getElementById(tab + '-tab').classList.add('active');
+  
+  // Stop stream if switching away from stream tab
+  if(tab === 'upload' && isStreaming){
+    toggleStream();
+  }
+  
+  // Reset video and chart for upload mode
+  if(tab === 'upload'){
+    video.style.display = 'block';
+    streamCanvas.style.display = 'none';
+    video.src = '';
+    scores = [];
+    if(chart){
+      chart.data.labels = [];
+      chart.data.datasets[0].data = [];
+      chart.update();
+    }
+  } else {
+    // Show stream canvas in stream mode
+    video.style.display = 'none';
+    streamCanvas.style.display = 'block';
+  }
+}
+
+function toggleStream(){
+  if(!isStreaming){
+    const rtspUrl = document.getElementById('rtsp-url').value;
+    if(!rtspUrl){
+      updateStatus('Please enter RTSP URL', 'error');
+      return;
+    }
+    
+    // Reset stream data
+    streamScores = [];
+    scores = [];
+    
+    // Initialize chart for streaming
+    if(chart) chart.destroy();
+    makeChart();
+    
+    // Start streaming
+    socket.emit('start_stream', {rtsp_url: rtspUrl});
+    updateStatus('Connecting...', '');
+    document.getElementById('stream-btn').disabled = true;
+    setTimeout(()=>{
+      document.getElementById('stream-btn').disabled = false;
+    }, 2000);
+    
+  } else {
+    // Stop streaming
+    socket.emit('stop_stream');
+    updateStatus('Stopping stream...', '');
+    document.getElementById('stream-btn').textContent = 'Start Stream';
+  }
+}
+
+async function process(){
+  const f=document.getElementById("file").files[0];
+  if(!f) return;
+
+  updateStatus('Processing video...', '');
+
+  const fd=new FormData(); fd.append("video",f);
+  const r=await fetch("/upload",{method:"POST",body:fd});
+  const j=await r.json();
+
+  scores=j.scores;
+  video.src="/video/"+j.video;
+  video.style.display = 'block';
+  if(chart) chart.destroy();
+  makeChart();
+
+  updateStatus('Ready', 'connected');
+}
+
+// Initialize on page load
+initSocket();
+
+</script>
+
+</body>
+</html>

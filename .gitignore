@@ -1,0 +1,61 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+env/
+
+# Model files (too large for GitHub)
+*.pt
+*.pth
+*.onnx
+*.h5
+*.pb
+weights/
+production_models/
+
+# Videos and recordings (too large)
+*.mp4
+*.avi
+*.mov
+*.mkv
+uploads/
+violence_events/
+stream_recordings/
+
+# WhatsApp session data (too large and sensitive)
+WhatsApp-Web-JS/session/
+WhatsApp-Web-JS/.wwebjs_auth/
+WhatsApp-Web-JS/.wwebjs_cache/
+
+# Data files
+data/
+
+# Logs
+*.log
+logs/
+WhatsApp-Web-JS/logs/
+
+# Environment variables
+.env
+.env.local
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Node
+node_modules/
+package-lock.json
