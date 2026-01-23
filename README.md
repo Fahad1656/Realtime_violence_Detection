@@ -13,9 +13,9 @@ A production-ready violence detection system powered by deep learning that monit
 - **Real-time Violence Detection** - MoViNet A0 deep learning model analyzes video frames with 95%+ accuracy
 - **RTSP Stream Support** - Monitor live camera feeds from IP cameras, DVRs, and NVRs
 - **Video Upload Analysis** - Process and analyze pre-recorded videos with detailed reports
-- **Person Tracking** - YOLOv11 nano model detects and tracks all persons during violent events
-- **Automatic Event Recording** - Saves violent incidents with annotated bounding boxes to disk
+- **Automatic Event Recording** - Saves violent incidents to disk with timestamps
 - **Signal Smoothing** - Advanced algorithms reduce false positives and improve detection stability
+- **Multi-Layer Classification** - Custom neural network with ranking loss for precise detection
 
 ### 📱 WhatsApp Alert System
 - **Instant Notifications** - Real-time alerts sent to WhatsApp contacts
@@ -36,6 +36,8 @@ A production-ready violence detection system powered by deep learning that monit
 
 ## 🏗️ Architecture
 
+### System Architecture
+
 ```
 ┌─────────────────┐      ┌──────────────────┐      ┌─────────────────┐
 │   RTSP Camera   │─────▶│  FastAPI Backend │─────▶│  React Frontend │
@@ -43,7 +45,6 @@ A production-ready violence detection system powered by deep learning that monit
 └─────────────────┘      └──────────────────┘      └─────────────────┘
                                  │
                                  ├──▶ MoViNet (Violence Detection)
-                                 ├──▶ YOLOv11 (Person Tracking)
                                  ├──▶ Gemini AI (Verification)
                                  │
                                  ▼
@@ -53,15 +54,31 @@ A production-ready violence detection system powered by deep learning that monit
                          └──────────────────┘
 ```
 
+### Model Architecture
+
+The violence detection system uses a sophisticated multi-stage approach:
+
+![Model Architecture](violence_final_model_architecture.png)
+
+**Key Components:**
+1. **Video Dataset** - Input videos split into positive and negative clips
+2. **Sliding Window** - Extracts frame sequences with configurable length and stride
+3. **Multiple Instance Learning (MIL)**
+   - Positive clips go to positive bag
+   - Negative clips go to negative bag
+4. **MoViNet Backbone** - Extracts features from video frames
+5. **Multi-Layer Perceptron** - Custom classification head
+6. **MIL Ranking Loss** - Optimizes for violence detection accuracy
+
 ### Technology Stack
 
 **Backend**
 - **FastAPI** - High-performance async API server with WebSocket support
 - **PyTorch** - Deep learning inference engine
 - **OpenCV** - Video processing and computer vision
-- **Ultralytics YOLOv11** - State-of-the-art person detection
 - **Google Gemini AI** - Intelligent incident verification
 - **yt-dlp** - Robust video stream handling
+- **MoViNet** - Mobile Video Networks for efficient video understanding
 
 **Frontend**
 - **React 19** - Modern component-based UI framework
@@ -191,7 +208,7 @@ Scan the QR code with your WhatsApp mobile app to authenticate.
 2. Click "Upload Video" or drag & drop a video file
 3. Wait for processing (progress shown in real-time)
 4. View results with violence score chart and event timeline
-5. Download annotated video with bounding boxes
+5. Download processed video with analysis results
 
 ### 2. Live RTSP Stream Monitoring
 
@@ -231,28 +248,29 @@ Video evidence attached below ⬇️
 
 1. **Frame Capture** - System captures video frames at 30 FPS
 2. **Buffer Management** - Maintains sliding window of 16 frames
-3. **Violence Detection** - MoViNet analyzes motion patterns and behaviors
-4. **Score Smoothing** - Advanced algorithms reduce noise and false positives
-5. **Threshold Check** - Violence score >= 0.7 triggers alert
-6. **Person Detection** - YOLOv11 identifies all persons in frame
-7. **Event Recording** - Saves annotated video with bounding boxes
+3. **Feature Extraction** - MoViNet backbone processes frame sequences
+4. **Violence Classification** - Multi-layer perceptron with ranking loss
+5. **Score Smoothing** - Advanced algorithms reduce noise and false positives
+6. **Threshold Check** - Violence score >= 0.5 triggers alert
+7. **Event Recording** - Saves video clip with timestamp
 8. **AI Verification** - Gemini AI analyzes and verifies the incident
 9. **Alert Dispatch** - WhatsApp message sent with video evidence
 
 ### Model Details
 
-**MoViNet A0**
+**MoViNet A0 Backbone**
 - Mobile Video Networks architecture
 - Optimized for real-time video understanding
-- Pre-trained on violence detection dataset
+- Extracts spatiotemporal features from video
 - Input: 16-frame sequences @ 172x172px
-- Output: Violence probability score (0.0 to 1.0)
+- Pre-trained on large-scale action recognition dataset
 
-**YOLOv11 Nano**
-- Ultra-fast object detection
-- Specialized for person detection
-- Only activated when violence detected (saves resources)
-- Inference time: ~20ms per frame
+**Custom Classification Head**
+- Multi-layer perceptron (2048 → 1024 → 512 → 1)
+- ReLU activations with sigmoid output
+- Trained with MIL Ranking Loss
+- Output: Violence probability score (0.0 to 1.0)
+- Inference time: ~100ms per 16-frame clip
 
 ## 🎯 Use Cases
 
@@ -363,12 +381,12 @@ violence_detection/
 
 | Metric | Value |
 |--------|-------|
-| Detection Speed | 8-10 FPS (with person tracking) |
-| Model Size | MoViNet: ~3MB, YOLOv11: ~6MB |
+| Detection Speed | 8-10 FPS |
+| Model Size | MoViNet backbone: ~3MB, Classifier: ~10MB |
 | Accuracy | 95%+ on test dataset |
 | False Positive Rate | <5% with signal smoothing |
 | Latency (Detection to Alert) | <2 seconds |
-| Memory Usage | ~2GB RAM (with GPU) |
+| Memory Usage | ~2GB RAM (CPU mode) |
 | RTSP Stream Capacity | 4-6 concurrent streams (depends on hardware) |
 
 ## 🐳 Docker Deployment
@@ -477,7 +495,6 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 ## 🙏 Acknowledgments
 
 - **MoViNet** - Google Research for the Mobile Video Networks architecture
-- **Ultralytics** - YOLOv11 object detection framework
 - **whatsapp-web.js** - WhatsApp Web automation library
 - **OpenCV** - Computer vision and video processing
 - **FastAPI** - Modern Python web framework
